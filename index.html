@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#4338ca">
+<title>二人対戦バトル</title>
+<style>
+  :root{
+    --base:#4338ca;
+    --base-d:#312e81;
+    --base-l:#6366f1;
+    --p1:#f43f5e;
+    --p1-d:#9f1239;
+    --p2:#10b981;
+    --p2-d:#065f46;
+    --wait:#1e293b;
+    --go:#fde047;
+    --ink:#f8fafc;
+    --muted:#cbd5e1;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{
+    height:100%;
+    width:100%;
+    overflow:hidden;
+    background:var(--base-d);
+    color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+    -webkit-user-select:none;user-select:none;
+    touch-action:manipulation;
+    overscroll-behavior:none;
+  }
+  #app{
+    position:fixed;inset:0;
+    height:100dvh;width:100vw;
+    display:flex;flex-direction:column;
+  }
+
+  /* ===== Screens (overlay) ===== */
+  .screen{
+    position:absolute;inset:0;
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    text-align:center;
+    padding:24px;
+    z-index:30;
+    background:radial-gradient(circle at 50% 30%,var(--base) 0%,var(--base-d) 70%);
+  }
+  .screen.hidden{display:none;}
+  .title{
+    font-size:clamp(30px,9vw,52px);
+    font-weight:900;
+    letter-spacing:2px;
+    line-height:1.15;
+    text-shadow:0 4px 0 rgba(0,0,0,.25);
+  }
+  .title small{display:block;font-size:.42em;font-weight:700;letter-spacing:6px;color:var(--go);margin-bottom:10px;}
+  .sub{margin-top:14px;font-size:clamp(13px,3.6vw,16px);color:var(--muted);line-height:1.7;max-width:340px;}
+  .btn{
+    margin-top:26px;
+    border:none;border-radius:16px;
+    padding:18px 34px;
+    font-size:clamp(17px,5vw,21px);
+    font-weight:900;
+    color:#fff;
+    background:linear-gradient(180deg,var(--base-l),var(--base));
+    box-shadow:0 6px 0 var(--base-d),0 10px 18px rgba(0,0,0,.35);
+    cursor:pointer;
+    transition:transform .06s,box-shadow .06s;
+  }
+  .btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--base-d),0 4px 10px rgba(0,0,0,.35);}
+  .btn.alt{background:linear-gradient(180deg,#475569,#334155);box-shadow:0 6px 0 #1e293b,0 10px 18px rgba(0,0,0,.35);}
+
+  .mode-row{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap;justify-content:center;}
+  .mode-card{
+    width:138px;
+    background:rgba(255,255,255,.08);
+    border:2px solid transparent;
+    border-radius:16px;
+    padding:16px 12px;
+    cursor:pointer;
+    transition:.12s;
+  }
+  .mode-card.on{border-color:var(--go);background:rgba(253,224,71,.15);}
+  .mode-card .ico{font-size:34px;}
+  .mode-card .nm{font-weight:900;margin-top:6px;font-size:16px;}
+  .mode-card .ds{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.4;}
+
+  /* mute toggle on start */
+  .topbar{position:absolute;top:calc(env(safe-area-inset-top,0) + 12px);right:14px;z-index:40;display:flex;gap:8px;}
+  .icobtn{
+    width:46px;height:46px;border-radius:12px;border:none;
+    background:rgba(0,0,0,.3);color:#fff;font-size:20px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .icobtn:active{transform:scale(.92);}
+
+  /* ===== Match Field (2 split) ===== */
+  #field{flex:1;display:flex;flex-direction:column;position:relative;}
+  .half{
+    position:relative;
+    flex:1;
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    overflow:hidden;
+    transition:background .12s;
+    user-select:none;
+  }
+  #top{background:linear-gradient(160deg,var(--p1-d),#7f1d3a);}
+  #bottom{background:linear-gradient(160deg,var(--p2-d),#047857);}
+  #top .inner{transform:rotate(180deg);}
+  .inner{
+    width:100%;height:100%;
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    gap:10px;
+    pointer-events:none;
+    padding:10px;
+  }
+  .pname{font-size:clamp(14px,4vw,18px);font-weight:900;opacity:.85;letter-spacing:1px;}
+  .pmsg{
+    font-size:clamp(26px,8vw,46px);
+    font-weight:900;
+    line-height:1.1;
+    text-shadow:0 3px 0 rgba(0,0,0,.3);
+  }
+  .pscore{font-size:clamp(13px,3.5vw,16px);font-weight:800;color:#fde047;letter-spacing:2px;}
+  .pdots{display:flex;gap:6px;}
+  .pdots i{width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.25);display:block;}
+  .pdots i.win{background:#fde047;box-shadow:0 0 8px #fde047;}
+
+  /* center divider / bar */
+  #divider{
+    position:absolute;left:0;right:0;top:50%;
+    transform:translateY(-50%);
+    height:54px;
+    z-index:15;
+    display:flex;align-items:center;justify-content:center;
+    pointer-events:none;
+  }
+  #centerLabel{
+    background:var(--base);
+    color:#fff;
+    font-weight:900;
+    padding:6px 18px;
+    border-radius:999px;
+    font-size:14px;
+    border:3px solid var(--base-d);
+    box-shadow:0 4px 12px rgba(0,0,0,.4);
+    letter-spacing:1px;
+  }
+
+  /* tug-of-war rope marker */
+  #ropeWrap{
+    position:absolute;left:6%;right:6%;top:50%;
+    transform:translateY(-50%);
+    height:26px;border-radius:999px;
+    background:rgba(0,0,0,.35);
+    z-index:14;display:none;
+    border:2px solid rgba(255,255,255,.2);
+    overflow:visible;
+  }
+  #ropeWrap .zoneTop,#ropeWrap .zoneBot{
+    position:absolute;top:-6px;bottom:-6px;width:10%;
+    border-radius:999px;
+  }
+  #ropeWrap .zoneTop{left:0;background:rgba(244,63,94,.45);}
+  #ropeWrap .zoneBot{right:0;background:rgba(16,185,129,.45);}
+  #ropeKnot{
+    position:absolute;top:50%;left:50%;
+    width:34px;height:34px;border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 35% 30%,#fff,var(--go));
+    box-shadow:0 0 0 4px var(--base),0 4px 10px rgba(0,0,0,.5);
+    transition:left .06s linear;
+    z-index:16;
+  }
+
+  .flash{animation:flash .35s ease;}
+  @keyframes flash{0%{filter:brightness(2.2);}100%{filter:brightness(1);}}
+
+  .tapHint{
+    position:absolute;bottom:10px;left:0;right:0;text-align:center;
+    font-size:12px;color:rgba(255,255,255,.6);font-weight:700;
+    pointer-events:none;
+  }
+
+  /* big countdown */
+  #count{
+    position:absolute;inset:0;z-index:25;
+    display:none;align-items:center;justify-content:center;
+    pointer-events:none;
+  }
+  #count span{
+    font-size:24vw;font-weight:900;color:#fff;
+    text-shadow:0 0 30px var(--base-l),0 8px 0 rgba(0,0,0,.3);
+  }
+
+  /* result winner big */
+  #result .who{font-size:clamp(30px,11vw,64px);font-weight:900;color:var(--go);margin-top:6px;}
+  #result .final{margin-top:16px;font-size:clamp(15px,4vw,18px);color:var(--muted);}
+  .trophy{font-size:74px;line-height:1;}
+
+  .round-pill{
+    position:absolute;top:calc(env(safe-area-inset-top,0) + 10px);left:50%;transform:translateX(-50%);
+    background:rgba(0,0,0,.4);color:#fff;font-weight:800;
+    padding:5px 14px;border-radius:999px;font-size:13px;z-index:20;letter-spacing:1px;
+  }
+</style>
+
+<style>/* spark-ux-v1 */input:not([type=button]):not([type=submit]):not([readonly]),textarea,select{font-size:16px}html{-webkit-text-size-adjust:100%}body{overscroll-behavior:none}button{touch-action:manipulation}</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="二人対戦バトル">
+<!-- spark-pwa-v1 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="二人対戦バトル">
+<meta property="og:description" content="スマホ1台で2人対戦！早押し＆連打でどっちが強いか勝負だ">
+<meta property="og:url" content="https://maxtakaharu34-cmd.github.io/taisen-jp">
+<meta property="og:image" content="https://maxtakaharu34-cmd.github.io/taisen-jp/icon.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="二人対戦バトル">
+<meta name="twitter:description" content="スマホ1台で2人対戦！早押し＆連打でどっちが強いか勝負だ">
+<meta name="twitter:image" content="https://maxtakaharu34-cmd.github.io/taisen-jp/icon.svg">
+<!-- spark-og-v1 -->
+<style>/* spark-ux-v2 */*{-webkit-touch-callout:none}html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}input,select,textarea{-webkit-appearance:none;appearance:none}button{cursor:pointer}button:disabled{cursor:not-allowed}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid #5fc4ff;outline-offset:2px}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}}</style>
+<script>/* spark-ux-v2 haptic */(function(){if(!navigator.vibrate)return;var last=0;document.addEventListener("click",function(e){var now=Date.now();if(now-last<50)return;var t=e.target&&e.target.closest&&e.target.closest("button,a[role=button],[data-haptic]");if(!t||t.disabled)return;last=now;try{navigator.vibrate(8)}catch(_){}},{passive:true});})();</script>
+<style>/* spark-ux-v3 */#sx-loading{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:11000;display:none;align-items:center;justify-content:center;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}#sx-loading.show{display:flex}#sx-loading .sp{width:50px;height:50px;border:5px solid rgba(255,255,255,.2);border-top-color:#5fc4ff;border-radius:50%;animation:sx-spin .8s linear infinite}@keyframes sx-spin{to{transform:rotate(360deg)}}.sx-toast{position:fixed;bottom:80px;left:50%;transform:translate(-50%,30px);background:#222;color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;z-index:11500;opacity:0;transition:opacity .3s,transform .3s;max-width:90%;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.4);font-family:system-ui,-apple-system,sans-serif;pointer-events:none}.sx-toast.show{opacity:1;transform:translate(-50%,0)}.sx-toast-success{background:#10b981}.sx-toast-error{background:#ef4444}.sx-toast-warn{background:#f59e0b}.sx-pwa-banner{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(20,20,30,.95);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;z-index:9998;max-width:92%;width:340px;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:13px;font-family:system-ui,-apple-system,sans-serif;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:sx-pwa-in .35s ease-out}@keyframes sx-pwa-in{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translateX(-50%)}}.sx-pwa-banner .ico{font-size:22px;flex-shrink:0}.sx-pwa-banner .body{flex:1;line-height:1.3;min-width:0}.sx-pwa-banner .body b{display:block;font-size:12px;font-weight:700;margin-bottom:1px}.sx-pwa-banner .body span{font-size:10px;opacity:.7;display:block}.sx-pwa-banner button{flex-shrink:0;background:#5fc4ff;color:#000;border:0;padding:7px 12px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}.sx-pwa-banner button.x{background:transparent;color:#aaa;font-size:18px;padding:0;width:26px;height:26px;line-height:1}.sx-alert{padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.5;border:1.5px solid;font-family:system-ui,sans-serif}.sx-alert-error{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.4);color:#fff}.sx-alert-warn{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.4);color:#fff}.sx-alert-info{background:rgba(95,196,255,.12);border-color:rgba(95,196,255,.4);color:#fff}</style>
+<script>/* spark-ux-v3 */(function(){if(window.SX)return;function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}var SX={};window.SX=SX;var lEl=null,lN=0;SX.loading=function(on){if(on){lN++;if(!lEl){lEl=el("div");lEl.id="sx-loading";lEl.appendChild(el("div","sp"));document.body.appendChild(lEl)}lEl.classList.add("show")}else{lN=Math.max(0,lN-1);if(lN===0&&lEl)lEl.classList.remove("show")}};SX.toast=function(msg,opts){opts=opts||{};var t=el("div","sx-toast sx-toast-"+(opts.type||"info"),msg);document.body.appendChild(t);requestAnimationFrame(function(){t.classList.add("show")});setTimeout(function(){t.classList.remove("show");setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t)},300)},opts.duration||2200)};SX.success=function(m){SX.toast(m,{type:"success"})};SX.error=function(m,o){SX.toast(m,Object.assign({type:"error",duration:3500},o||{}))};SX.warn=function(m){SX.toast(m,{type:"warn"})};SX.alert=function(msg,kind){var d=el("div","sx-alert sx-alert-"+(kind||"info"),msg);return d};function pwa(){try{if(matchMedia("(display-mode: standalone)").matches)return;if(navigator.standalone)return;var key="sx-pwa-dismissed";var d=0;try{d=parseInt(localStorage.getItem(key)||"0",10)}catch(_){}if(Date.now()-d<7*86400000)return;var deferred=null,banner=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();deferred=e;show("android")});var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent);if(isIOS&&!navigator.standalone){setTimeout(function(){show("ios")},6000)}function show(platform){if(banner)return;banner=el("div","sx-pwa-banner");banner.appendChild(el("div","ico","📱"));var b=el("div","body");b.appendChild(el("b","",platform==="ios"?"ホームに追加で再アクセス簡単！":"アプリとしてインストールできます"));b.appendChild(el("span","",platform==="ios"?"共有 → ホーム画面に追加":"タップでインストール"));banner.appendChild(b);var add=el("button","","追加");add.addEventListener("click",function(){if(deferred){deferred.prompt();deferred.userChoice.finally(function(){dismiss()})}else{SX.toast(platform==="ios"?"共有 → 「ホーム画面に追加」":"対応ブラウザでお試しを",{duration:4000});dismiss()}});var x=el("button","x","✕");x.addEventListener("click",dismiss);banner.appendChild(add);banner.appendChild(x);document.body.appendChild(banner);}function dismiss(){if(banner&&banner.parentNode)banner.parentNode.removeChild(banner);banner=null;try{localStorage.setItem(key,String(Date.now()))}catch(_){}}}catch(_){}}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",pwa);else pwa();})();</script>
+<script>/* spark-track-v1 */(function(){if(window.SX_TRACKED)return;window.SX_TRACKED=true;var SU="https://qheeiwmzkhovlfdruomk.supabase.co",SK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoZWVpd216a2hvdmxmZHJ1b21rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2NzkyMTEsImV4cCI6MjA5MjI1NTIxMX0.eVKps24w6oydFOIQINhcuAXWlp29fXqylWOX8MxMRe0";var slug="taisen-jp";var sid="";try{sid=sessionStorage.getItem("sx_sid");if(!sid){sid=Math.random().toString(36).slice(2,10);sessionStorage.setItem("sx_sid",sid)}}catch(_){sid=Math.random().toString(36).slice(2,10)}var utm="";try{var p=new URLSearchParams(location.search);utm=p.get("utm_source")||p.get("ref")||""}catch(_){}var body={app_slug:slug,ref:(document.referrer||"").slice(0,200)||null,utm:utm.slice(0,50)||null,ua_mobile:/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent),session_id:sid};try{fetch(SU+"/rest/v1/pageviews",{method:"POST",headers:{"apikey":SK,"Authorization":"Bearer "+SK,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify(body),keepalive:true}).catch(function(){})}catch(_){}})();</script>
+</head>
+<body>
+<div id="app">
+
+  <!-- mute button always visible top-right -->
+  <div class="topbar">
+    <button id="muteBtn" class="icobtn" aria-label="ミュート切替">🔊</button>
+  </div>
+
+  <!-- ===== START SCREEN ===== -->
+  <section id="start" class="screen">
+    <h1 class="title"><small>スマホ1台で対戦</small>二人対戦バトル</h1>
+    <p class="sub">スマホを挟んで向かい合おう。<br>3本先取で勝ち！ミニゲームを選んでスタート。</p>
+    <div class="mode-row">
+      <div class="mode-card on" data-mode="random">
+        <div class="ico">⚡</div>
+        <div class="nm">ランダム</div>
+        <div class="ds">2種を毎回ランダムで</div>
+      </div>
+      <div class="mode-card" data-mode="hayaoshi">
+        <div class="ico">👆</div>
+        <div class="nm">早押し</div>
+        <div class="ds">合図で先にタップ</div>
+      </div>
+      <div class="mode-card" data-mode="renda">
+        <div class="ico">💪</div>
+        <div class="nm">連打綱引き</div>
+        <div class="ds">連打で押し込め</div>
+      </div>
+    </div>
+    <button id="startBtn" class="btn">対戦スタート</button>
+  </section>
+
+  <!-- ===== FIELD ===== -->
+  <div id="field">
+    <div class="round-pill" id="roundPill">第1ラウンド</div>
+
+    <div id="top" class="half">
+      <div class="inner">
+        <div class="pname">プレイヤー1</div>
+        <div class="pdots" id="dots1"><i></i><i></i><i></i></div>
+        <div class="pmsg" id="msg1">じゅんび</div>
+        <div class="pscore" id="sc1">0 本</div>
+      </div>
+      <div class="tapHint" id="hint1"></div>
+    </div>
+
+    <div id="bottom" class="half">
+      <div class="inner">
+        <div class="pname">プレイヤー2</div>
+        <div class="pdots" id="dots2"><i></i><i></i><i></i></div>
+        <div class="pmsg" id="msg2">じゅんび</div>
+        <div class="pscore" id="sc2">0 本</div>
+      </div>
+      <div class="tapHint" id="hint2"></div>
+    </div>
+
+    <div id="divider"><div id="centerLabel">VS</div></div>
+
+    <div id="ropeWrap">
+      <div class="zoneTop"></div>
+      <div class="zoneBot"></div>
+      <div id="ropeKnot"></div>
+    </div>
+
+    <div id="count"><span id="countNum">3</span></div>
+  </div>
+
+  <!-- ===== RESULT SCREEN ===== -->
+  <section id="result" class="screen hidden">
+    <div class="trophy">🏆</div>
+    <div class="who" id="resultWho">プレイヤー1</div>
+    <div class="title" style="font-size:clamp(24px,7vw,40px);margin-top:6px;">の勝ち！</div>
+    <div class="final" id="resultFinal">3 - 0</div>
+    <button id="restartBtn" class="btn">もう一度あそぶ</button>
+    <button id="homeBtn" class="btn alt" style="margin-top:12px;">スタート画面へ</button>
+  </section>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var LS_PREFIX = "taisen-jp";
+  var WIN_TARGET = 3;
+
+  // ---------- DOM ----------
+  var $ = function(id){ return document.getElementById(id); };
+  var startScreen = $("start"), resultScreen = $("result");
+  var field = $("field");
+  var topHalf = $("top"), bottomHalf = $("bottom");
+  var msg1 = $("msg1"), msg2 = $("msg2");
+  var sc1 = $("sc1"), sc2 = $("sc2");
+  var dots1 = $("dots1"), dots2 = $("dots2");
+  var hint1 = $("hint1"), hint2 = $("hint2");
+  var centerLabel = $("centerLabel");
+  var roundPill = $("roundPill");
+  var ropeWrap = $("ropeWrap"), ropeKnot = $("ropeKnot");
+  var countBox = $("count"), countNum = $("countNum");
+  var muteBtn = $("muteBtn");
+  var startBtn = $("startBtn"), restartBtn = $("restartBtn"), homeBtn = $("homeBtn");
+  var resultWho = $("resultWho"), resultFinal = $("resultFinal");
+
+  // ---------- State ----------
+  var state = {
+    score: [0,0],
+    round: 0,
+    mode: "random",      // chosen on start screen
+    current: null,       // "hayaoshi" | "renda"
+    phase: "idle",       // idle | waiting | go | tug | done
+    muted: false
+  };
+  var timers = [];
+  function clearTimers(){ for(var i=0;i<timers.length;i++){ clearTimeout(timers[i]); } timers=[]; if(rafId){cancelAnimationFrame(rafId);rafId=0;} }
+  function later(fn,ms){ var id=setTimeout(fn,ms); timers.push(id); return id; }
+  var rafId = 0;
+
+  // ---------- Settings (localStorage) ----------
+  function loadSettings(){
+    try{
+      var m = localStorage.getItem(LS_PREFIX+":muted");
+      if(m==="1") state.muted = true;
+      var md = localStorage.getItem(LS_PREFIX+":mode");
+      if(md) state.mode = md;
+    }catch(e){}
+  }
+  function saveSettings(){
+    try{
+      localStorage.setItem(LS_PREFIX+":muted", state.muted?"1":"0");
+      localStorage.setItem(LS_PREFIX+":mode", state.mode);
+    }catch(e){}
+  }
+
+  // ---------- Audio (WebAudio, only after user gesture) ----------
+  var actx = null;
+  function ensureAudio(){
+    if(state.muted) return;
+    if(!actx){
+      try{
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if(AC) actx = new AC();
+      }catch(e){ actx=null; }
+    }
+    if(actx && actx.state==="suspended"){ actx.resume(); }
+  }
+  function beep(freq, dur, type, vol){
+    if(state.muted || !actx) return;
+    try{
+      var o = actx.createOscillator();
+      var g = actx.createGain();
+      o.type = type||"square";
+      o.frequency.value = freq;
+      var t = actx.currentTime;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol||0.18, t+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t+(dur||0.12));
+      o.connect(g); g.connect(actx.destination);
+      o.start(t); o.stop(t+(dur||0.12)+0.02);
+    }catch(e){}
+  }
+  function sTick(){ beep(440,0.05,"square",0.08); }
+  function sGo(){ beep(880,0.16,"sawtooth",0.2); later(function(){beep(1320,0.18,"sawtooth",0.18);},60); }
+  function sTap(){ beep(620,0.05,"triangle",0.12); }
+  function sWin(){
+    beep(660,0.12,"square",0.18);
+    later(function(){beep(880,0.12,"square",0.18);},120);
+    later(function(){beep(1175,0.22,"square",0.2);},240);
+  }
+  function sFoul(){ beep(200,0.25,"sawtooth",0.2); }
+  function sMatch(){
+    var seq=[523,659,784,1046];
+    for(var i=0;i<seq.length;i++){ (function(f,i){ later(function(){beep(f,0.18,"square",0.2);}, i*140); })(seq[i],i); }
+  }
+
+  function updateMuteUI(){ muteBtn.textContent = state.muted ? "🔇" : "🔊"; }
+
+  // ---------- UI helpers ----------
+  function setMsg(p, txt){ (p===1?msg1:msg2).textContent = txt; }
+  function setBoth(txt){ setMsg(1,txt); setMsg(2,txt); }
+  function setHint(p, txt){ (p===1?hint1:hint2).textContent = txt; }
+  function setBothHint(txt){ setHint(1,txt); setHint(2,txt); }
+  function setHalfBg(p, color){ (p===1?topHalf:bottomHalf).style.background = color; }
+  function resetHalfBg(){
+    topHalf.style.background = "linear-gradient(160deg,var(--p1-d),#7f1d3a)";
+    bottomHalf.style.background = "linear-gradient(160deg,var(--p2-d),#047857)";
+  }
+  function flash(p){
+    var el = (p===1?topHalf:bottomHalf);
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  }
+  function renderScore(){
+    sc1.textContent = state.score[0] + " 本";
+    sc2.textContent = state.score[1] + " 本";
+    var d1 = dots1.children, d2 = dots2.children;
+    for(var i=0;i<3;i++){
+      d1[i].className = (i<state.score[0]) ? "win" : "";
+      d2[i].className = (i<state.score[1]) ? "win" : "";
+    }
+  }
+
+  // ---------- Game flow ----------
+  function startMatch(){
+    state.score=[0,0]; state.round=0;
+    resultScreen.classList.add("hidden");
+    startScreen.classList.add("hidden");
+    renderScore();
+    nextRound();
+  }
+
+  function pickGame(){
+    if(state.mode==="random"){
+      return Math.random()<0.5 ? "hayaoshi" : "renda";
+    }
+    return state.mode;
+  }
+
+  function nextRound(){
+    clearTimers();
+    state.round++;
+    state.current = pickGame();
+    state.phase = "idle";
+    resetHalfBg();
+    ropeWrap.style.display="none";
+    roundPill.textContent = "第"+state.round+"ラウンド ・ "+(state.current==="hayaoshi"?"早押し":"連打綱引き");
+    centerLabel.textContent = "VS";
+    renderScore();
+
+    if(state.current==="hayaoshi") prepHayaoshi();
+    else prepRenda();
+  }
+
+  function awardWin(p){
+    if(state.phase==="done") return;
+    state.phase="done";
+    clearTimers();
+    state.score[p-1]++;
+    renderScore();
+    var winnerName = "プレイヤー"+p;
+    setMsg(p, "WIN!");
+    setMsg(p===1?2:1, "まけ…");
+    setHalfBg(p, p===1
+      ? "linear-gradient(160deg,#fb7185,#e11d48)"
+      : "linear-gradient(160deg,#34d399,#059669)");
+    flash(p);
+    sWin();
+    centerLabel.textContent = winnerName+" の勝ち";
+
+    if(state.score[p-1] >= WIN_TARGET){
+      later(function(){ showResult(p); }, 1100);
+    }else{
+      setBothHint("タップでつぎへ");
+      // allow tap anywhere to continue, or auto
+      armContinue();
+      later(function(){ if(state.phase==="done") nextRound(); }, 2200);
+    }
+  }
+
+  var continueArmed=false;
+  function armContinue(){
+    continueArmed=true;
+  }
+  function tryContinue(){
+    if(continueArmed && state.phase==="done"){
+      continueArmed=false;
+      nextRound();
+      return true;
+    }
+    return false;
+  }
+
+  function showResult(p){
+    state.phase="idle";
+    clearTimers();
+    resultWho.textContent = "プレイヤー"+p;
+    resultFinal.textContent = state.score[0] + " - " + state.score[1];
+    resultScreen.classList.remove("hidden");
+    sMatch();
+  }
+
+  // ===== Game 1: 早押し (Hayaoshi) =====
+  function prepHayaoshi(){
+    state.phase="waiting";
+    setBoth("まて…");
+    setBothHint("合図でタップ！フライング注意");
+    resetHalfBg();
+    // random signal delay 1.6 - 4.0s
+    var delay = 1600 + Math.random()*2400;
+    later(goHayaoshi, delay);
+  }
+  function goHayaoshi(){
+    if(state.phase!=="waiting") return;
+    state.phase="go";
+    setBoth("いま！");
+    setBothHint("はやくタップ！");
+    setHalfBg(1, "linear-gradient(160deg,#fde047,#f59e0b)");
+    setHalfBg(2, "linear-gradient(160deg,#fde047,#f59e0b)");
+    centerLabel.textContent = "GO!";
+    sGo();
+  }
+  function tapHayaoshi(p){
+    if(state.phase==="waiting"){
+      // フライング → 相手の勝ち
+      sFoul();
+      setMsg(p,"お手つき！");
+      var other = p===1?2:1;
+      flash(p);
+      later(function(){ awardWin(other); }, 350);
+      state.phase="foul"; // lock further taps
+      return;
+    }
+    if(state.phase==="go"){
+      sTap();
+      awardWin(p);
+    }
+  }
+
+  // ===== Game 2: 連打綱引き (Renda tug of war) =====
+  var rope = { pos:0.5, last:0, count1:0, count2:0 };
+  var RENDA_TIME = 12000;
+  var rendaEnd = 0;
+
+  function prepRenda(){
+    state.phase="waiting";
+    rope.pos=0.5; rope.count1=0; rope.count2=0;
+    ropeWrap.style.display="block";
+    ropeKnot.style.left = "50%";
+    setBoth("まて…");
+    setBothHint("合図で連打！");
+    resetHalfBg();
+    runCountdown(3, function(){ startRenda(); });
+  }
+
+  function runCountdown(n, done){
+    countBox.style.display="flex";
+    var i=n;
+    function step(){
+      if(state.phase!=="waiting"){ countBox.style.display="none"; return; }
+      countNum.textContent = i>0 ? i : "GO";
+      if(i>0){ sTick(); } else { sGo(); }
+      if(i<=0){
+        later(function(){ countBox.style.display="none"; done&&done(); }, 350);
+        return;
+      }
+      i--;
+      later(step, 800);
+    }
+    step();
+  }
+
+  function startRenda(){
+    state.phase="tug";
+    setBoth("れんだ！");
+    setBothHint("自分側を連打して押し込め！");
+    centerLabel.textContent = "連打！";
+    rendaEnd = Date.now()+RENDA_TIME;
+    loopRenda();
+  }
+
+  function loopRenda(){
+    if(state.phase!=="tug") return;
+    // smooth knot toward target pos (pos in 0..1, 0=top wins side)
+    var remain = rendaEnd - Date.now();
+    if(remain<=0){
+      // time up: decide by position
+      finishRenda();
+      return;
+    }
+    rafId = requestAnimationFrame(loopRenda);
+  }
+
+  function tapRenda(p){
+    if(state.phase!=="tug") return;
+    sTap();
+    // each tap shifts rope. p1 (top) pulls toward 0, p2 (bottom) toward 1
+    var step = 0.028;
+    if(p===1){ rope.pos -= step; } else { rope.pos += step; }
+    if(rope.pos<0) rope.pos=0;
+    if(rope.pos>1) rope.pos=1;
+    ropeKnot.style.left = (rope.pos*100)+"%";
+    // win threshold: pushed past 8% line
+    if(rope.pos<=0.08){ finishRenda(1); return; }
+    if(rope.pos>=0.92){ finishRenda(2); return; }
+  }
+
+  function finishRenda(forced){
+    if(state.phase!=="tug" && !forced) return;
+    var winner = forced;
+    if(!winner){
+      if(rope.pos<0.5) winner=1;
+      else if(rope.pos>0.5) winner=2;
+      else { // exact draw -> sudden tiny tiebreak to p with... random
+        winner = Math.random()<0.5?1:2;
+      }
+    }
+    awardWin(winner);
+  }
+
+  // ---------- Input binding ----------
+  function halfTap(p, ev){
+    if(ev){ ev.preventDefault(); }
+    ensureAudio();
+    // continue gate after a round result
+    if(state.phase==="done"){ tryContinue(); return; }
+    if(state.current==="hayaoshi"){ tapHayaoshi(p); }
+    else if(state.current==="renda"){ tapRenda(p); }
+  }
+
+  function bindHalf(el, p){
+    // pointer covers touch+mouse; fallback to touchstart/mousedown
+    var handler = function(e){ halfTap(p, e); };
+    el.addEventListener("touchstart", handler, {passive:false});
+    el.addEventListener("mousedown", handler);
+  }
+  bindHalf(topHalf, 1);
+  bindHalf(bottomHalf, 2);
+
+  // prevent gesture/double-tap zoom & scrolling on field
+  document.addEventListener("touchmove", function(e){ e.preventDefault(); }, {passive:false});
+  document.addEventListener("gesturestart", function(e){ e.preventDefault(); });
+  var lastTouchEnd=0;
+  document.addEventListener("touchend", function(e){
+    var now=Date.now();
+    if(now-lastTouchEnd<=300){ e.preventDefault(); }
+    lastTouchEnd=now;
+  }, {passive:false});
+
+  // ---------- Buttons ----------
+  // mode select
+  var cards = document.querySelectorAll(".mode-card");
+  function selectMode(m){
+    state.mode=m;
+    for(var i=0;i<cards.length;i++){
+      cards[i].classList.toggle("on", cards[i].getAttribute("data-mode")===m);
+    }
+    saveSettings();
+  }
+  for(var i=0;i<cards.length;i++){
+    (function(card){
+      card.addEventListener("click", function(){
+        ensureAudio(); sTap();
+        selectMode(card.getAttribute("data-mode"));
+      });
+    })(cards[i]);
+  }
+
+  startBtn.addEventListener("click", function(){
+    ensureAudio(); sTap();
+    startMatch();
+  });
+  restartBtn.addEventListener("click", function(){
+    ensureAudio(); sTap();
+    startMatch();
+  });
+  homeBtn.addEventListener("click", function(){
+    ensureAudio(); sTap();
+    clearTimers();
+    state.phase="idle";
+    resultScreen.classList.add("hidden");
+    startScreen.classList.remove("hidden");
+  });
+  muteBtn.addEventListener("click", function(){
+    state.muted = !state.muted;
+    saveSettings();
+    updateMuteUI();
+    if(!state.muted){ ensureAudio(); sTap(); }
+  });
+
+  // ---------- Init ----------
+  loadSettings();
+  selectMode(state.mode);
+  updateMuteUI();
+  renderScore();
+
+})();
+</script>
+
+<style>/* spark-cross-v3 */#sx-apps{position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));z-index:9999;width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;border:2px solid rgba(255,255,255,.4);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.4)}#sx-apps:active{transform:scale(.92)}#sx-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif}#sx-modal.open{display:flex}#sx-modal-inner{background:#1a1a2e;border:2px solid rgba(255,255,255,.2);border-radius:14px;max-width:420px;width:100%;max-height:80vh;overflow:hidden;display:flex;flex-direction:column;color:#fff}#sx-modal-head{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;justify-content:space-between;align-items:center}#sx-modal-head .ttl{font-size:14px;font-weight:bold}#sx-modal-close{background:transparent;border:0;color:#fff;font-size:22px;cursor:pointer;padding:0;line-height:1;width:32px;height:32px}#sx-list-host{flex:1;overflow-y:auto}#sx-modal-list{padding:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px}#sx-modal-list a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px;color:#fff;text-decoration:none;border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;text-align:center;line-height:1.3}#sx-modal-list a:active{background:rgba(255,255,255,.15);transform:scale(.97)}#sx-modal-list .e{font-size:28px;line-height:1}.sx-skel{padding:32px 16px;text-align:center;opacity:.6;font-size:12px}</style>
+<button id="sx-apps" aria-label="other apps">&#127918;</button>
+<script>(function(){var SU="https://qheeiwmzkhovlfdruomk.supabase.co",SK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoZWVpd216a2hvdmxmZHJ1b21rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2NzkyMTEsImV4cCI6MjA5MjI1NTIxMX0.eVKps24w6oydFOIQINhcuAXWlp29fXqylWOX8MxMRe0";var CK="sx_apps_cache_v1",TTL=5*60*1000;var b=document.getElementById("sx-apps");if(!b)return;var m=null,host=null,titleEl=null;function lc(){try{var c=JSON.parse(localStorage.getItem(CK)||"null");if(c&&Date.now()-c.t<TTL)return c.apps}catch(_){}return null}function sc(a){try{localStorage.setItem(CK,JSON.stringify({t:Date.now(),apps:a}))}catch(_){}}function fetchApps(){return fetch(SU+"/rest/v1/apps?select=slug,title,url,emoji&is_public=eq.true&order=created_at",{headers:{"apikey":SK,"Authorization":"Bearer "+SK}}).then(function(r){return r.json()}).then(function(a){if(Array.isArray(a))sc(a);return a})}function render(apps){if(!host)return;while(host.firstChild)host.removeChild(host.firstChild);var list=document.createElement("div");list.id="sx-modal-list";var here="taisen-jp";apps.filter(function(a){return a.slug!==here}).forEach(function(a){var lnk=document.createElement("a");lnk.href=a.url;lnk.target="_blank";lnk.rel="noopener noreferrer";var e=document.createElement("span");e.className="e";e.textContent=a.emoji||"🎮";var n=document.createElement("span");n.textContent=a.title;lnk.appendChild(e);lnk.appendChild(n);list.appendChild(lnk)});host.appendChild(list);if(titleEl)titleEl.textContent="もっと遊ぶ ✨ ("+apps.length+"本)"}function open(){if(!m){m=document.createElement("div");m.id="sx-modal";var inner=document.createElement("div");inner.id="sx-modal-inner";var head=document.createElement("div");head.id="sx-modal-head";titleEl=document.createElement("div");titleEl.className="ttl";titleEl.textContent="もっと遊ぶ ✨";var c=document.createElement("button");c.id="sx-modal-close";c.textContent="✕";c.setAttribute("aria-label","close");c.addEventListener("click",close);head.appendChild(titleEl);head.appendChild(c);host=document.createElement("div");host.id="sx-list-host";var sk=document.createElement("div");sk.className="sx-skel";sk.textContent="読み込み中…";host.appendChild(sk);inner.appendChild(head);inner.appendChild(host);m.appendChild(inner);m.addEventListener("click",function(e){if(e.target===m)close()});document.body.appendChild(m);var cached=lc();if(cached)render(cached);fetchApps().then(function(a){if(Array.isArray(a)&&a.length)render(a)}).catch(function(){if(!cached){while(host.firstChild)host.removeChild(host.firstChild);var er=document.createElement("div");er.className="sx-skel";er.textContent="読み込みに失敗しました";host.appendChild(er)}});}m.classList.add("open")}function close(){if(m)m.classList.remove("open")}b.addEventListener("click",open);})();</script>
+<style>/* spark-rules-v1 */#sx-help{position:fixed;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:9999;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;border:2px solid rgba(255,255,255,.4);font-size:18px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.4)}#sx-help:active{transform:scale(.92)}#sx-rules-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif}#sx-rules-modal.open{display:flex}#sx-rules-inner{background:#1a1a2e;border:2px solid rgba(255,255,255,.2);border-radius:14px;max-width:420px;width:100%;max-height:85vh;overflow:hidden;display:flex;flex-direction:column;color:#fff}#sx-rules-head{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;justify-content:space-between;align-items:center;flex-shrink:0}#sx-rules-head .ttl{font-size:14px;font-weight:bold}#sx-rules-close{background:transparent;border:0;color:#fff;font-size:22px;cursor:pointer;padding:0;line-height:1;width:32px;height:32px}#sx-rules-body{padding:18px;overflow-y:auto;flex:1;font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-word}.sx-rules-skel{padding:32px 16px;text-align:center;opacity:.6;font-size:12px}</style>
+<button id="sx-help" aria-label="rules">?</button>
+<script>(function(){var SU="https://qheeiwmzkhovlfdruomk.supabase.co",SK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoZWVpd216a2hvdmxmZHJ1b21rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2NzkyMTEsImV4cCI6MjA5MjI1NTIxMX0.eVKps24w6oydFOIQINhcuAXWlp29fXqylWOX8MxMRe0";var CK="sx_rules_cache_v2",TTL=86400000;var b=document.getElementById("sx-help");if(!b)return;var m=null,body=null;function lc(s){try{var c=JSON.parse(localStorage.getItem(CK)||"{}");var e=c[s];if(e&&Date.now()-e.ts<TTL)return e.r}catch(_){}return null}function sc(s,r){try{var c=JSON.parse(localStorage.getItem(CK)||"{}");c[s]={r:r,ts:Date.now()};localStorage.setItem(CK,JSON.stringify(c))}catch(_){}}function getSlug(){return"taisen-jp"}function fetchRules(s){return fetch(SU+"/rest/v1/apps?select=rules&slug=eq."+encodeURIComponent(s),{headers:{"apikey":SK,"Authorization":"Bearer "+SK}}).then(function(r){return r.json()}).then(function(d){return d&&d[0]&&d[0].rules})}function open(){if(!m){m=document.createElement("div");m.id="sx-rules-modal";var inner=document.createElement("div");inner.id="sx-rules-inner";var head=document.createElement("div");head.id="sx-rules-head";var t=document.createElement("div");t.className="ttl";t.textContent="📖 ルール / 遊び方";var c=document.createElement("button");c.id="sx-rules-close";c.textContent="✕";c.addEventListener("click",close);head.appendChild(t);head.appendChild(c);body=document.createElement("div");body.id="sx-rules-body";var sk=document.createElement("div");sk.className="sx-rules-skel";sk.textContent="読み込み中…";body.appendChild(sk);inner.appendChild(head);inner.appendChild(body);m.appendChild(inner);m.addEventListener("click",function(e){if(e.target===m)close()});document.body.appendChild(m);var slug=getSlug();var cached=lc(slug);if(cached){body.textContent=cached}fetchRules(slug).then(function(r){if(r){sc(slug,r);body.textContent=r}else if(!cached){body.textContent="このアプリのルールはまだ用意されていません。"}}).catch(function(){if(!cached)body.textContent="読み込みに失敗しました"});}m.classList.add("open")}function close(){if(m)m.classList.remove("open")}b.addEventListener("click",open);})();</script>
+<script>/* spark-share-v1 */(function(){var SU=location.href,TT=document.title;function share(){if(navigator.share){navigator.share({title:TT,url:SU}).catch(function(){})}else{try{navigator.clipboard.writeText(SU);if(window.SX)SX.success("URLをコピーしました")}catch(_){}}}window.SX_SHARE=share;document.addEventListener("click",function(e){var t=e.target&&e.target.closest&&e.target.closest("[data-share],.sx-share,#btn-share");if(t){e.preventDefault();share()}})})();</script>
+</body>
+</html>
